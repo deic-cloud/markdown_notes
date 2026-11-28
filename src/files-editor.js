@@ -3,16 +3,17 @@
  * editor the Notes app uses — plain source with light styling, no preview
  * pane — instead of the Text app's rich-text editor.
  *
- * Registered as the DEFAULT action for text/markdown with a low order, so it
- * wins over the Viewer/Text action on click; Text stays available under the
- * file's "…" menu. The file is read and written over WebDAV (the node's own
+ * Registered as the (hidden) default action for text/markdown with a low order,
+ * so it wins over the Viewer/Text action on click. The "…" menu's "Edit Markdown"
+ * opens the Text app (real-time co-editing); the Viewer's own "View" is kept
+ * off Markdown files, as it would open the same. The file is read and written over WebDAV (the node's own
  * DAV address); saves carry If-Match with the ETag so a concurrent change
  * results in a conflict message instead of a silent overwrite.
  *
  * Bundled (registerFileAction is not exposed to plain JS). EasyMDE itself is
  * the app's js/easymde.min.js, loaded alongside by LoadFilesScriptsListener.
  */
-import { registerFileAction, DefaultType, Permission } from '@nextcloud/files'
+import { registerFileAction, getFileActions, getFilesRegistry, DefaultType, Permission } from '@nextcloud/files'
 import { emit } from '@nextcloud/event-bus'
 import { translate as t } from '@nextcloud/l10n'
 import { loadState } from '@nextcloud/initial-state'
@@ -381,16 +382,51 @@ function openEditor(node) {
 	})
 }
 
+// Click on a Markdown file: this editor. HIDDEN keeps it out of the "…" menu,
+// where "Edit Markdown" opens the Text app instead (rich text, real-time co-editing).
 registerFileAction({
 	id: 'markdown-notes-edit',
-	displayName: () => t(APP, 'Edit Markdown'),
+	displayName: () => t(APP, 'Edit Markdown source'),
 	title: () => t(APP, 'Open in the Markdown editor'),
 	iconSvgInline: () => ICON,
-	enabled: ({ nodes }) => nodes.length === 1 && MIMES.includes(nodes[0].mime)
-		&& (nodes[0].permissions & Permission.READ) !== 0,
+	enabled: ({ nodes }) => isMarkdown(nodes),
 	exec: async ({ nodes }) => { openEditor(nodes[0]); return null },
 	// The click action: sorted by order, the first action with a default wins;
 	// the Viewer's (Text's) action has order 0.
-	default: DefaultType.DEFAULT,
+	default: DefaultType.HIDDEN,
 	order: -100,
 })
+
+function isMarkdown(nodes) {
+	return nodes.length === 1 && MIMES.includes(nodes[0].mime)
+		&& (nodes[0].permissions & Permission.READ) !== 0
+}
+
+// The Text app, through the Viewer: the same as the Viewer's own "View" action.
+function viewerHandlesMarkdown() {
+	return Boolean(window.OCA?.Viewer?.open) && (window.OCA.Viewer.mimetypes || []).includes('text/markdown')
+}
+
+// The Viewer's "View" would open the same Text editor: keep it off Markdown files,
+// so the menu has one entry for it. The Viewer may register after this bundle.
+function hideViewerViewForMarkdown() {
+	const view = getFileActions().find((a) => a.id === 'view')
+	if (!view || view._mdnPatched) return
+	const enabled = view.enabled
+	try {
+		view.enabled = (ctx) => !(ctx?.nodes?.length && ctx.nodes.every((n) => MIMES.includes(n.mime))) && enabled(ctx)
+		view._mdnPatched = true
+	} catch (e) { /* not writable: both entries stay */ }
+}
+
+registerFileAction({
+	id: 'markdown-notes-text',
+	displayName: () => t(APP, 'Edit Markdown'),
+	title: () => t(APP, 'Open in the Text app - several people can edit at once'),
+	iconSvgInline: () => ICON,
+	enabled: ({ nodes }) => { hideViewerViewForMarkdown(); return isMarkdown(nodes) && viewerHandlesMarkdown() },
+	exec: async ({ nodes }) => { window.OCA.Viewer.open({ path: nodes[0].path }); return null },
+	order: -99,
+})
+hideViewerViewForMarkdown()
+getFilesRegistry().addEventListener('register:action', hideViewerViewForMarkdown)
