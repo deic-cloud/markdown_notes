@@ -5,7 +5,7 @@
  *
  * Registered as the (hidden) default action for text/markdown with a low order,
  * so it wins over the Viewer/Text action on click. The "…" menu's "Edit Markdown"
- * opens the Text app (real-time co-editing); the Viewer's own "View" is kept
+ * opens the Text app (rich text); the Viewer's own "View" is kept
  * off Markdown files, as it would open the same. The file is read and written over WebDAV (the node's own
  * DAV address); saves carry If-Match with the ETag so a concurrent change
  * results in a conflict message instead of a silent overwrite.
@@ -383,7 +383,7 @@ function openEditor(node) {
 }
 
 // Click on a Markdown file: this editor. HIDDEN keeps it out of the "…" menu,
-// where "Edit Markdown" opens the Text app instead (rich text, real-time co-editing).
+// where "Edit Markdown" opens the Text app instead (rich text).
 registerFileAction({
 	id: 'markdown-notes-edit',
 	displayName: () => t(APP, 'Edit Markdown source'),
@@ -422,7 +422,7 @@ function hideViewerViewForMarkdown() {
 registerFileAction({
 	id: 'markdown-notes-text',
 	displayName: () => t(APP, 'Edit Markdown'),
-	title: () => t(APP, 'Open in the Text app - several people can edit at once'),
+	title: () => t(APP, 'Open in the Text app (rich text)'),
 	iconSvgInline: () => ICON,
 	enabled: ({ nodes }) => { hideViewerViewForMarkdown(); return isMarkdown(nodes) && viewerHandlesMarkdown() },
 	exec: async ({ nodes }) => { window.OCA.Viewer.open({ path: nodes[0].path }); return null },
